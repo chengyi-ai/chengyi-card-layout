@@ -70,15 +70,16 @@ class ArticleCardApp {
   // 存储结构：{ drafts: [{id, title, updatedAt, data:{content,...}}], activeId }
 
   _collectData() {
+    const stash = new DraftImageStash();
     return normalizeDraftData({
       schemaVersion: CARD_DRAFT_SCHEMA_VERSION,
-      content: this.editorManager.getSerializableHTML(),
+      content: this.editorManager.getSerializableHTML(stash),
       authorName: document.getElementById('authorName').value,
       pubDate: document.getElementById('pubDate').value,
       avatar: this.editorManager.avatarDataURL,
       filename: document.getElementById('exportFilename').value,
       defaultImageFrame: this.editorManager.defaultImageFrame,
-    });
+    }, stash);
   }
 
   _applyData(data) {
@@ -160,7 +161,8 @@ class ArticleCardApp {
         this.storageLoadError = `旧草稿已读取，但迁移失败：${error.message || '未知错误'}`;
       }
     }
-    return normalizeCardDraftStore(selected);
+    // 以上每个来源都已单独规范化，这里不再重复解析全部草稿。
+    return selected;
   }
 
   _makeDraft(data) {
@@ -174,9 +176,10 @@ class ArticleCardApp {
   }
 
   _titleFrom(html) {
-    const div = document.createElement('div');
-    div.innerHTML = html || '';
-    const text = div.textContent.replace(/\s+/g, ' ').trim();
+    // template 不会加载其中的图片，标题也只需要文字。
+    const template = document.createElement('template');
+    template.innerHTML = new DraftImageStash().stashHTML(html || '');
+    const text = template.content.textContent.replace(/\s+/g, ' ').trim();
     return text ? text.slice(0, 14) : '未命名草稿';
   }
 
@@ -188,7 +191,7 @@ class ArticleCardApp {
     }
     this.store.schemaVersion = CARD_DRAFT_SCHEMA_VERSION;
     this.store.deletedDrafts ||= {};
-    this.pendingStoreSnapshot = JSON.parse(JSON.stringify(this.store));
+    this.pendingStoreSnapshot = window.CardDraftStorage.cloneStore(this.store);
     this.localSavePending = true;
     this._setDraftStatus('正在保存…', 'saving');
     if (this.localSavePromise) return this.localSavePromise;

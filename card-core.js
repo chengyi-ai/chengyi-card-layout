@@ -7,6 +7,7 @@ const CARD_LOCAL_PARTITION = 'local';
 const CARD_DRAFT_SCHEMA_VERSION = 9;
 const CARD_NORMAL_IMAGE_DEFAULT_MIGRATION_VERSION = 8;
 const CARD_DRAFT_CONTENT_LIMIT = 12_000_000;
+const DRAFT_STASH_MIN_LENGTH = 1024;
 const IMAGE_SHADOW_INSETS = Object.freeze({ left: 40, top: 20, right: 40, bottom: 56 });
 const COLLAGE_GLOW_INSET = 20;
 const CARD_MEDIA_SOURCE_ROLE = 'source';
@@ -290,10 +291,65 @@ function rebuildDraftCollages(root) {
   });
 }
 
-function normalizeDraftContent(html, explicitDefaultFrame) {
+// 图片的 base64 正文通常占草稿体积的 99% 以上，但清洗规则只关心标签、属性和 data: 前缀。
+// 解析前把正文换成短占位符、序列化后再换回，避免每次自动保存都让 HTML 解析器反复扫描几 MB 图片。
+// 只替换纯 base64 字符组成的正文：藏不住标签、引号或实体，还原后也拼不出新的标签，不会绕过清洗。
+class DraftImageStash {
+  constructor() {
+    const nonce = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2)).join('');
+    this.token = `CARDIMG${nonce}x`;
+    this.payloads = [];
+    this.savedLength = 0;
+  }
+
+  _placeholder(payload) {
+    const placeholder = `${this.token}${this.payloads.length}x`;
+    this.payloads.push(payload);
+    this.savedLength += payload.length - placeholder.length;
+    return placeholder;
+  }
+
+  // 用“查找下一个非 base64 字符”代替贪婪匹配：后者遇到几 MB 的图片会耗尽正则回溯栈。
+  _payloadEnd(text, start) {
+    const terminator = /[^A-Za-z0-9+/=]/g;
+    terminator.lastIndex = start;
+    return terminator.exec(text)?.index ?? text.length;
+  }
+
+  stashSrc(src) {
+    const head = /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.exec(src)?.[0];
+    if (!head || src.length - head.length < DRAFT_STASH_MIN_LENGTH) return src;
+    if (this._payloadEnd(src, head.length) !== src.length) return src;
+    return head + this._placeholder(src.slice(head.length));
+  }
+
+  stashHTML(html) {
+    const head = /\ssrc=(["'])data:image\/(?:png|jpe?g|webp|gif);base64,/gi;
+    let result = '';
+    let copied = 0;
+    let match;
+    while ((match = head.exec(html))) {
+      const start = head.lastIndex;
+      const end = this._payloadEnd(html, start);
+      head.lastIndex = end;
+      if (html[end] !== match[1] || end - start < DRAFT_STASH_MIN_LENGTH) continue;
+      result += html.slice(copied, start) + this._placeholder(html.slice(start, end));
+      copied = end;
+    }
+    return copied ? result + html.slice(copied) : html;
+  }
+
+  restore(html) {
+    if (this.payloads.length === 0) return html;
+    return html.replace(new RegExp(`${this.token}(\\d+)x`, 'g'), (_, index) => this.payloads[Number(index)]);
+  }
+}
+
+function normalizeDraftContent(html, explicitDefaultFrame, sharedStash) {
+  const stash = sharedStash || new DraftImageStash();
   const template = document.createElement('template');
-  const source = typeof html === 'string' ? html : '';
-  if (source.length > CARD_DRAFT_CONTENT_LIMIT) {
+  const source = stash.stashHTML(typeof html === 'string' ? html : '');
+  if (source.length + stash.savedLength > CARD_DRAFT_CONTENT_LIMIT) {
     throw new Error('草稿内容过大，已停止恢复以避免图片或文字被截断');
   }
   template.innerHTML = source;
@@ -408,10 +464,10 @@ function normalizeDraftContent(html, explicitDefaultFrame) {
       img.dataset.frame = defaultFrame;
     }
   });
-  return template.innerHTML;
+  return stash.restore(template.innerHTML);
 }
 
-function normalizeDraftData(input) {
+function normalizeDraftData(input, stash) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('草稿内容格式不正确');
   }
@@ -420,7 +476,7 @@ function normalizeDraftData(input) {
   const frameKeys = ['defaultImageFrame', 'imageFrame', 'frame', 'mode'];
   const explicitKey = frameKeys.find((key) => typeof data[key] === 'string');
   const explicitFrame = explicitKey ? normalizeImageFrame(data[explicitKey]) : undefined;
-  const content = normalizeDraftContent(data.content, explicitFrame);
+  const content = normalizeDraftContent(data.content, explicitFrame, stash);
   // v8 起默认样式固定从“正常”开始。旧草稿可能曾由已有图片反推为蓝边或投影，
   // 迁移时只重置“以后新加图片”的默认值，不改已有图片各自保存的 data-frame。
   const defaultImageFrame = sourceSchemaVersion < CARD_NORMAL_IMAGE_DEFAULT_MIGRATION_VERSION
