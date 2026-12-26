@@ -6,7 +6,7 @@
 <title>ChengYi · 图文排版工具</title>
 
 <!-- PWA -->
-<link rel="manifest" href="manifest.json?v=20261005-local-drafts-v1">
+<link rel="manifest" href="manifest.json?v=20261226-clear-drafts-v2">
 <meta name="theme-color" content="#111111">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -30,9 +30,9 @@ if ('caches' in window) {
   });
 }
 </script>
-<link rel="stylesheet" href="style.css?v=20261005-local-drafts-v1">
-<link rel="stylesheet" href="backup.css?v=20261005-local-drafts-v1">
-<link rel="stylesheet" href="readability.css?v=20261005-local-drafts-v1">
+<link rel="stylesheet" href="style.css?v=20261226-clear-drafts-v2">
+<link rel="stylesheet" href="backup.css?v=20261226-clear-drafts-v2">
+<link rel="stylesheet" href="readability.css?v=20261226-clear-drafts-v2">
 <script src="vendor/html2canvas.min.js?v=20260816-local-vendor-v1"></script>
 <script src="vendor/jszip.min.js?v=20260816-local-vendor-v1"></script>
 </head>
@@ -51,6 +51,7 @@ if ('caches' in window) {
           <select id="draftSelect" aria-label="选择草稿" onchange="switchDraft(this.value)"></select>
           <button type="button" onclick="newDraft()" title="新建草稿">＋ 新建</button>
           <button type="button" class="draft-del-btn" onclick="deleteDraft()" title="删除当前草稿" aria-label="删除当前草稿">🗑</button>
+          <button type="button" id="clearDraftsBtn" class="draft-del-btn" onclick="clearDrafts()" title="清空全部草稿及关联视频素材">清空全部</button>
         </div>
       </div>
 
@@ -224,7 +225,7 @@ if ('caches' in window) {
               <small>只影响之后导入的普通图片；自由拼贴新增图片固定为正常样式</small>
             </div>
 
-            <p class="work-meta-note">内容过长时自动分页，每页 3:4 比例（1500×2000px）。包含视频时会按页序导出 MP4 或 Live Photo 发布包。</p>
+            <p class="work-meta-note">内容过长时自动分页，每页 3:4 比例（1500×2000px）。同页多个视频同时播放，时长取最长片段，声音使用首个开启声音的视频。全为 Live Photo 时导出实况，否则导出 MP4。</p>
           </div>
         </details>
 
@@ -266,18 +267,18 @@ if ('caches' in window) {
 
 <script src="vendor/mp4box.all.min.js"></script>
 <script src="vendor/mp4-muxer.js"></script>
-<script src="draft-storage.js?v=20261005-local-drafts-v1"></script>
-<script type="module" src="video-timeline.js?v=20261005-local-drafts-v1"></script>
-<script src="editor-highlight.js?v=20261005-local-drafts-v1"></script>
-<script src="collage-layout.js?v=20261005-local-drafts-v1"></script>
-<script src="card-core.js?v=20261005-local-drafts-v1"></script>
-<script src="card-editor.js?v=20261005-local-drafts-v1"></script>
-<script src="card-editor-collage.js?v=20261005-local-drafts-v1"></script>
-<script src="card-editor-video.js?v=20261005-local-drafts-v1"></script>
-<script src="card-pagination.js?v=20261005-local-drafts-v1"></script>
-<script src="card-renderer.js?v=20261005-local-drafts-v1"></script>
-<script src="card-exporter.js?v=20261005-local-drafts-v1"></script>
-<script src="app.js?v=20261005-local-drafts-v1"></script>
-<script src="backup.js?v=20261005-local-drafts-v1"></script>
+<script src="draft-storage.js?v=20261226-clear-drafts-v2"></script>
+<script type="module" src="video-timeline.js?v=20261226-clear-drafts-v2"></script>
+<script src="editor-highlight.js?v=20261226-clear-drafts-v2"></script>
+<script src="collage-layout.js?v=20261226-clear-drafts-v2"></script>
+<script src="card-core.js?v=20261226-clear-drafts-v2"></script>
+<script src="card-editor.js?v=20261226-clear-drafts-v2"></script>
+<script src="card-editor-collage.js?v=20261226-clear-drafts-v2"></script>
+<script src="card-editor-video.js?v=20261226-clear-drafts-v2"></script>
+<script src="card-pagination.js?v=20261226-clear-drafts-v2"></script>
+<script src="card-renderer.js?v=20261226-clear-drafts-v2"></script>
+<script src="card-exporter.js?v=20261226-clear-drafts-v2"></script>
+<script src="app.js?v=20261226-clear-drafts-v2"></script>
+<script src="backup.js?v=20261226-clear-drafts-v2"></script>
 </body>
 </html>

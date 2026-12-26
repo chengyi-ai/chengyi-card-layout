@@ -81,7 +81,10 @@ test('视频导出保持 1500x2000，混合页面打包且失败不降级', () =
   const appExport = extractBlock(appSource, /\basync\s+exportImage\s*\(\s*\)\s*\{/, 'ArticleCardApp.exportImage');
   assert.match(exporter, /outputWidth:\s*CARD_W\s*\*\s*2/);
   assert.match(exporter, /outputHeight:\s*CARD_H\s*\*\s*2/);
-  assert.match(exporter, /result\.media\.length\s*>\s*1/);
+  assert.match(exporter, /for\s*\(const media of result\.media\)/, '同页多个视频必须逐个读取素材');
+  assert.match(exporter, /videoLayers:\s*layers\.length\s*>\s*1\s*\?\s*layers\s*:\s*undefined/);
+  assert.match(exporter, /durationSeconds:\s*Math\.max\(/, '整页时长取最长片段');
+  assert.match(exporter, /layer\.mode === 'video'\)\s*\?\s*'video'\s*:\s*'live-photo'/, '全部是实况才导出 Live Photo');
   assert.match(exporter, /composeCardVideo\(commonOptions\)/);
   assert.match(exporter, /createLivePhotoPackage\s*\(/);
   assert.match(exporter, /`\$\{prefix\}-视频\.mp4`/);
@@ -101,4 +104,14 @@ test('删除已保存草稿时同步清理该草稿的 IndexedDB 素材', () => 
   assert.match(remove, /saved\s*&&\s*deletedDraftHasMedia\s*&&\s*this\.accountId/);
   assert.match(remove, /await\s+mediaStore\.deleteDraft\(\{\s*accountId:\s*this\.accountId,\s*draftId:\s*deletedDraftId\s*\}\)/);
   assert.match(remove, /本机视频素材清理失败/);
+});
+
+test('清空全部草稿：先持久化删除记录再清素材，失败时恢复原草稿', () => {
+  const clear = extractBlock(appSource, /\basync\s+clearDrafts\s*\(\s*\)\s*\{/, 'ArticleCardApp.clearDrafts');
+  assert.match(clear, /if\s*\(this\.exporting\)/);
+  assert.match(clear, /if\s*\(!confirm\(/);
+  const save = clear.indexOf('await this._saveStore()');
+  const cleanup = clear.indexOf('mediaStore.deleteDraft(');
+  assert.ok(save > 0 && cleanup > save, '保存成功前不能删除视频素材');
+  assert.match(clear, /if\s*\(!persisted\)\s*\{\s*this\.store\s*=\s*previousStore/);
 });
