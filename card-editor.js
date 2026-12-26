@@ -572,8 +572,15 @@ class EditorManager {
     this._syncFrameButtons('');
   }
 
-  getSerializableHTML() {
-    const clone = this.editor.cloneNode(true);
+  // 传入 stash 时，返回值中的图片正文是占位符，须由同一个 stash 还原。
+  getSerializableHTML(stash = null) {
+    // 克隆到不会加载资源的文档里，避免每次保存都重新触发图片加载。
+    const clone = document.implementation.createHTMLDocument('').importNode(this.editor, true);
+    if (stash) {
+      clone.querySelectorAll('img[src]').forEach((img) => {
+        img.setAttribute('src', stash.stashSrc(img.getAttribute('src')));
+      });
+    }
     window.CreatorHighlight?.normalize(clone);
     clone.querySelectorAll('br[data-collage-caret="1"]').forEach((node) => node.remove());
     clone.querySelectorAll('.selected').forEach((node) => node.classList.remove('selected'));

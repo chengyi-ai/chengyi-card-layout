@@ -1,64 +1,38 @@
 // ===== 导出器 =====
+const EXPORT_CONCURRENCY = 3;
+
 class Exporter {
   static async exportImage(pages, buildAuthorHTML, baseName, progressEl, mediaContext = {}) {
     const container = document.getElementById('exportContainer');
     container.innerHTML = '';
-    const pageResults = [];
+    const pageResults = new Array(pages.length);
+    let nextIndex = 0;
+    let doneCount = 0;
+    let failure = null;
 
-    try {
-      for (let i = 0; i < pages.length; i++) {
-        progressEl.textContent = `\u6b63\u5728\u6e32\u67d3\u7b2c ${i + 1}/${pages.length} \u9875...`;
-        const page = pages[i];
-        const card = Renderer._buildCard(page, buildAuthorHTML);
-        card.style.position = 'absolute';
-        card.style.left = '0';
-        card.style.top = '0';
-        card.style.transform = 'none';
-        card.style.margin = '0';
-        container.appendChild(card);
-
-        // 等待所有图片加载完成
-        await Promise.all(
-          Array.from(card.querySelectorAll('img')).map((img) =>
-            img.complete ? Promise.resolve() : Promise.race([
-              new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; }),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('图片加载超时，请检查图片后重试')), 12000)),
-            ])
-          )
-        );
-        if (document.fonts && document.fonts.ready) await document.fonts.ready;
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        await Renderer.prepareImageEffects(card);
-        decorateHighlightStrokes(card);
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-
-        const canvas = await html2canvas(card, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: null,
-          width: CARD_W,
-          height: CARD_H,
-        });
-        pageResults.push({
-          canvas,
-          media: Exporter._collectPageMedia(card, canvas),
-        });
-        container.removeChild(card);
+    // html2canvas 每页都有固定的空等（iframe 轮询、等待下一帧），几页交错渲染可以把它盖住。
+    const renderNext = async () => {
+      while (!failure && nextIndex < pages.length) {
+        const index = nextIndex++;
+        try {
+          pageResults[index] = await Exporter._renderPage(pages[index], container, buildAuthorHTML);
+          doneCount += 1;
+          if (!failure) progressEl.textContent = `正在渲染第 ${doneCount}/${pages.length} 页...`;
+        } catch (err) {
+          failure ||= err;
+        }
       }
-    } catch (err) {
-      container.innerHTML = '';
-      throw err;
-    }
-
+    };
+    progressEl.textContent = `正在渲染第 1/${pages.length} 页...`;
+    await Promise.all(Array.from({ length: EXPORT_CONCURRENCY }, renderNext));
     container.innerHTML = '';
+    if (failure) throw failure;
 
     if (pageResults.length === 0) {
       progressEl.style.display = 'none';
       return;
     }
 
-    const canvasResults = pageResults.map((result) => result.canvas);
     const hasVideo = pageResults.some((result) => result.media.length > 0);
 
     if (hasVideo) {
@@ -71,30 +45,70 @@ class Exporter {
     }
 
     // 移动端优先走系统分享（iOS PWA 里 <a download> 经常无效，分享面板可存相册/文件）
-    const shared = await Exporter._tryMobileShare(canvasResults, baseName, progressEl);
+    const pngBlobs = pageResults.map((result) => result.pngBlob);
+    const shared = await Exporter._tryMobileShare(pngBlobs, baseName, progressEl);
     if (!shared) {
       // 桌面 / 不支持分享的环境：单页下载 PNG，多页打包 ZIP
-      if (canvasResults.length === 1) {
+      if (pngBlobs.length === 1) {
         progressEl.textContent = '正在导出...';
-        const link = document.createElement('a');
-        link.download = `${baseName}.png`;
-        link.href = canvasResults[0].toDataURL('image/png');
-        link.click();
+        Exporter._downloadBlob(pngBlobs[0], `${baseName}.png`);
       } else {
         progressEl.textContent = '正在打包 ZIP...';
         const zip = new JSZip();
-        for (let i = 0; i < canvasResults.length; i++) {
-          const dataURL = canvasResults[i].toDataURL('image/png');
-          const base64 = dataURL.split(',')[1];
-          zip.file(`${baseName}-${i + 1}.png`, base64, { base64: true });
-        }
+        pngBlobs.forEach((png, i) => zip.file(`${baseName}-${i + 1}.png`, png));
         const blob = await zip.generateAsync({ type: 'blob' });
         Exporter._downloadBlob(blob, `${baseName}.zip`);
       }
     }
 
-    progressEl.textContent = `导出完成！共 ${canvasResults.length} 张图片`;
+    progressEl.textContent = `导出完成！共 ${pngBlobs.length} 张图片`;
     setTimeout(() => { progressEl.style.display = 'none'; }, 3000);
+  }
+
+  static async _renderPage(page, container, buildAuthorHTML) {
+    const card = Renderer._buildCard(page, buildAuthorHTML);
+    card.style.position = 'absolute';
+    card.style.left = '0';
+    card.style.top = '0';
+    card.style.transform = 'none';
+    card.style.margin = '0';
+    container.appendChild(card);
+
+    // 等待所有图片加载完成
+    await Promise.all(
+      Array.from(card.querySelectorAll('img')).map((img) =>
+        img.complete ? Promise.resolve() : Promise.race([
+          new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('图片加载超时，请检查图片后重试')), 12000)),
+        ])
+      )
+    );
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await Renderer.prepareImageEffects(card);
+    decorateHighlightStrokes(card);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    const canvas = await html2canvas(card, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: null,
+      width: CARD_W,
+      height: CARD_H,
+      // html2canvas 默认为每一页克隆整个网页（编辑器和全部预览页）。只保留当前卡片及其祖先。
+      ignoreElements: (element) => document.body.contains(element)
+        && !element.contains(card) && !card.contains(element),
+    });
+    const media = Exporter._collectPageMedia(card, canvas);
+    card.remove();
+    if (media.length > 0) return { canvas, media };
+
+    // 图片页立即编码并释放画布，长文导出不再同时占着每页 12MB 的像素。
+    const pngBlob = await Exporter._canvasToBlob(canvas);
+    canvas.width = 0;
+    canvas.height = 0;
+    return { pngBlob, media };
   }
 
   static _collectPageMedia(card, canvas) {
@@ -144,8 +158,7 @@ class Exporter {
       const prefix = String(pageNumber).padStart(2, '0');
       if (result.media.length === 0) {
         const path = `${prefix}-图片.png`;
-        const blob = await Exporter._canvasToBlob(result.canvas);
-        zip.file(path, blob);
+        zip.file(path, result.pngBlob);
         expectedPaths.push(path);
         continue;
       }
@@ -243,18 +256,15 @@ class Exporter {
   }
 
   // 移动端用 Web Share API 分享图片文件；不适用时返回 false 走下载逻辑
-  static async _tryMobileShare(canvasResults, baseName, progressEl) {
+  static async _tryMobileShare(pngBlobs, baseName, progressEl) {
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
     if (!isMobile || !navigator.canShare) return false;
 
     progressEl.textContent = '正在准备分享...';
-    const files = [];
-    for (let i = 0; i < canvasResults.length; i++) {
-      const blob = await new Promise((r) => canvasResults[i].toBlob(r, 'image/png'));
-      if (!blob) return false;
-      const suffix = canvasResults.length > 1 ? `-${i + 1}` : '';
-      files.push(new File([blob], `${baseName}${suffix}.png`, { type: 'image/png' }));
-    }
+    const files = pngBlobs.map((blob, i) => {
+      const suffix = pngBlobs.length > 1 ? `-${i + 1}` : '';
+      return new File([blob], `${baseName}${suffix}.png`, { type: 'image/png' });
+    });
 
     if (!navigator.canShare({ files })) return false;
     try {

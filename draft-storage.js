@@ -6,8 +6,16 @@
   const STORE_NAME = 'draft-stores';
   const CHANNEL_NAME = 'chengyi-card-drafts-updates-v1';
 
+  // 草稿是纯 JSON 数据。只复制对象和数组，字符串不可变可直接共享，
+  // 不必为几 MB 的图片正文做一次 JSON 序列化再解析。
   function clone(value) {
-    return value == null ? value : JSON.parse(JSON.stringify(value));
+    if (Array.isArray(value)) return value.map(clone);
+    if (!value || typeof value !== 'object') return value;
+    const copy = {};
+    for (const key of Object.keys(value)) {
+      if (value[key] !== undefined) copy[key] = clone(value[key]);
+    }
+    return copy;
   }
 
   const LOCAL_PARTITION = 'local';
@@ -66,6 +74,7 @@
       this.dbName = String(options.dbName || DB_NAME);
       this.clientId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       this._dbPromise = null;
+      this._legacyMigrated = false;
       this._listeners = new Set();
       this._channel = typeof this.BroadcastChannel === 'function'
         ? new this.BroadcastChannel(CHANNEL_NAME)
@@ -113,6 +122,8 @@
     }
 
     async migrateLegacy() {
+      // 迁移标记是持久的，确认过一次后不必在每次保存前重读整个数据库。
+      if (this._legacyMigrated) return;
       const database = await this.open();
       const transaction = database.transaction(STORE_NAME, 'readwrite');
       const complete = transactionComplete(transaction);
@@ -132,6 +143,7 @@
         } catch (error) { migrationError = error; transaction.abort(); }
       };
       try { await complete; } catch (error) { throw migrationError || error; }
+      this._legacyMigrated = true;
     }
 
     async load(accountIdInput) {
@@ -187,6 +199,7 @@
 
   root.CardDraftStorage = Object.freeze({
     CardDraftRepository,
+    cloneStore: clone,
     mergeLocalStores,
     constants: Object.freeze({ databaseName: DB_NAME, databaseVersion: DB_VERSION, storeName: STORE_NAME }),
   });
