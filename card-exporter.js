@@ -162,29 +162,34 @@ class Exporter {
         expectedPaths.push(path);
         continue;
       }
-      if (result.media.length > 1) {
-        throw new Error(`第 ${pageNumber} 页包含 ${result.media.length} 个视频，当前每页只能生成一个视频或 Live Photo`);
+      const layers = [];
+      for (const media of result.media) {
+        const asset = await store.get({
+          accountId,
+          draftId: media.sourceDraftId || activeDraftId,
+          mediaId: media.id,
+          role: CARD_MEDIA_SOURCE_ROLE,
+        });
+        if (!asset?.blob) {
+          throw new Error(`第 ${pageNumber} 页的视频素材不在当前设备，请删除该块后重新插入原视频`);
+        }
+        if (media.sourceDuration && media.startSeconds + media.durationSeconds > media.sourceDuration + 0.05) {
+          throw new Error(`第 ${pageNumber} 页所选片段超出源视频时长，请调整开始时间或时长`);
+        }
+        layers.push({ ...media, videoBlob: asset.blob, mediaRect: media.rect });
       }
-      const media = result.media[0];
-      const sourceDraftId = media.sourceDraftId || activeDraftId;
-      const asset = await store.get({
-        accountId,
-        draftId: sourceDraftId,
-        mediaId: media.id,
-        role: CARD_MEDIA_SOURCE_ROLE,
-      });
-      if (!asset?.blob) {
-        throw new Error(`第 ${pageNumber} 页的视频素材不在当前设备，请删除该块后重新插入原视频`);
-      }
-      if (media.sourceDuration && media.startSeconds + media.durationSeconds > media.sourceDuration + 0.05) {
-        throw new Error(`第 ${pageNumber} 页所选片段超出源视频时长，请调整开始时间或时长`);
-      }
+      const media = {
+        ...layers[0],
+        durationSeconds: Math.max(...layers.map((layer) => layer.durationSeconds)),
+        mode: layers.some((layer) => layer.mode === 'video') ? 'video' : 'live-photo',
+      };
       const progress = ({ detail, progress: value }) => {
         const pct = Number.isFinite(Number(value)) ? ` ${Math.round(Number(value))}%` : '';
         progressEl.textContent = `第 ${pageNumber}/${pageResults.length} 页${pct} · ${detail || '正在处理视频…'}`;
       };
       const commonOptions = {
-        videoBlob: asset.blob,
+        videoBlob: layers[0].videoBlob,
+        videoLayers: layers.length > 1 ? layers : undefined,
         cardCanvas: result.canvas,
         mediaRect: media.rect,
         rectSpace: 'output',

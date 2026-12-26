@@ -16,6 +16,7 @@ class ArticleCardApp {
     this.lastLocalSavedAt = 0;
     this.initialized = false;
     this.exporting = false;
+    this.clearingDrafts = false;
     this.debouncedUpdate = debounce(() => this.updatePreview(), 100);
     const storageAPI = window.CardDraftStorage;
     if (!storageAPI?.CardDraftRepository) {
@@ -363,6 +364,7 @@ class ArticleCardApp {
   }
 
   async switchDraft(id) {
+    if (this.clearingDrafts) return;
     if (id === this.store.activeId) return;
     if (!await this.saveDraft()) return;  // 先保存当前；失败时不能丢下当前草稿
     this.store.activeId = id;
@@ -374,6 +376,7 @@ class ArticleCardApp {
   }
 
   async newDraft() {
+    if (this.clearingDrafts) return;
     if (!await this.saveDraft()) return;  // 先保存当前
     // 新草稿：保留作者身份，清空内容
     const data = this._collectData();
@@ -392,6 +395,7 @@ class ArticleCardApp {
   }
 
   async deleteDraft() {
+    if (this.clearingDrafts) return;
     const draft = this._activeDraft();
     if (!draft) return;
     if (!confirm(`确定删除草稿「${draft.title}」吗？`)) return;
@@ -422,6 +426,64 @@ class ArticleCardApp {
         this._setDraftStatus(`⚠ ${message}`);
         alert(message);
       }
+    }
+  }
+
+  async clearDrafts() {
+    if (!this.initialized || this.storageWriteBlocked || this.clearingDrafts) return;
+    if (this.exporting) {
+      alert('请等当前导出完成后再清空草稿');
+      return;
+    }
+    const count = this.store.drafts.length;
+    if (!confirm(`确定清空全部 ${count} 份草稿及其本机视频素材吗？此操作无法撤销，请先备份需要保留的内容。`)) return;
+
+    this.clearingDrafts = true;
+    const button = document.getElementById('clearDraftsBtn');
+    if (button) button.disabled = true;
+    const previousStore = window.CardDraftStorage.cloneStore(this.store);
+    let previousData;
+    let persisted = false;
+    try {
+      previousData = this._collectData();
+      const data = { ...previousData, content: '', filename: 'article-card' };
+      const fresh = this._makeDraft(data);
+      const deletedDrafts = { ...previousStore.deletedDrafts };
+      for (const draft of previousStore.drafts) {
+        deletedDrafts[draft.id] = Math.max(Date.now(), Number(draft.updatedAt) || 0,
+          Number(deletedDrafts[draft.id]) || 0);
+      }
+      this.store = { ...previousStore, drafts: [fresh], activeId: fresh.id, deletedDrafts };
+      this._applyData(fresh.data);
+      if (!await this._saveStore()) throw new Error('清空结果未能保存，已恢复原草稿');
+      persisted = true;
+      this._renderDraftSelect();
+      this.updatePreview();
+
+      // 先持久化删除记录，再清理素材，避免保存失败时破坏原草稿。
+      const mediaStore = await getCardMediaStore();
+      const results = await Promise.allSettled(previousStore.drafts.map((draft) =>
+        mediaStore.deleteDraft({ accountId: this.accountId, draftId: draft.id })
+      ));
+      if (results.some((result) => result.status === 'rejected')) {
+        throw new Error('部分本机视频素材清理失败');
+      }
+      this._setDraftStatus(`已清空 ${count} 份草稿`, 'saved');
+    } catch (error) {
+      if (!persisted) {
+        this.store = previousStore;
+        if (previousData) this._applyData(previousData);
+        this._renderDraftSelect();
+        this.updatePreview();
+      }
+      const message = persisted
+        ? `草稿已清空，但视频素材清理失败：${error.message || '未知错误'}`
+        : `清空失败：${error.message || '未知错误'}，原草稿已保留`;
+      this._setDraftStatus(`⚠ ${message}`, 'error');
+      alert(message);
+    } finally {
+      this.clearingDrafts = false;
+      if (button) button.disabled = false;
     }
   }
 
@@ -497,6 +559,7 @@ class ArticleCardApp {
   }
 
   async exportImage() {
+    if (this.clearingDrafts) return;
     const progressEl = document.getElementById('exportProgress');
     const button = document.querySelector('.export-btn');
     if (this.exporting) {
@@ -668,6 +731,7 @@ function insertPageBreak() { app.editorManager.insertPageBreak(); }
 function switchDraft(id) { app.switchDraft(id); }
 function newDraft() { app.newDraft(); }
 function deleteDraft() { app.deleteDraft(); }
+function clearDrafts() { app.clearDrafts(); }
 
 // ===== 撤销 / 重做 =====
 function undoEdit() {

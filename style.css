@@ -978,6 +978,7 @@ body {
 .workspace-titlebar .draft-bar button {
   min-height: 34px;
   padding: 5px 10px;
+  white-space: nowrap;
 }
 
 .workspace-export {

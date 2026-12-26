@@ -849,7 +849,151 @@ async function pickCodec(VideoEncoder, width, height, fps, bitrate) {
   throw new LivePhotoEngineError("当前浏览器没有可用的 H.264 WebCodecs 编码器。", "H264_ENCODER_UNSUPPORTED");
 }
 
+// 多素材共用一条固定帧率时间轴，逐帧定位而不是依赖实时播放计时。
+function waitForMediaEvent(video, eventName, action, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const finish = (error) => {
+      clearTimeout(timer);
+      video.removeEventListener(eventName, ready);
+      video.removeEventListener('error', failed);
+      error ? reject(error) : resolve();
+    };
+    const ready = () => finish();
+    const failed = () => finish(new Error('视频读取失败，请重新插入原视频'));
+    const timer = setTimeout(() => finish(new Error('视频定位超时，请重试导出')), timeoutMs);
+    video.addEventListener(eventName, ready, { once: true });
+    video.addEventListener('error', failed, { once: true });
+    try { action(); } catch (error) { finish(error); }
+  });
+}
+
+async function composeMultiCardVideo(options, dependencies = {}) {
+  const runtime = dependencies.runtime || globalThis;
+  assertCapability(runtime, dependencies);
+  const { cardCanvas, videoLayers, outputWidth = DEFAULT_OUTPUT_WIDTH,
+    outputHeight = DEFAULT_OUTPUT_HEIGHT, fps = DEFAULT_OUTPUT_FPS,
+    bitrate = DEFAULT_VIDEO_BITRATE, clipRadius = DEFAULT_CLIP_RADIUS,
+    timeoutMs = 90_000, onProgress } = options;
+  const durationSeconds = Math.max(...videoLayers.map((layer) => Number(layer.durationSeconds)));
+  if (!(durationSeconds > 0 && durationSeconds <= 15)) throw new Error('视频片段时长无效');
+  if (!cardCanvas?.width || !cardCanvas?.height) throw new Error('缺少背景卡片 Canvas');
+  const get = (name) => runtimeValue(runtime, dependencies, name);
+  const VideoEncoder = get('VideoEncoder');
+  const VideoFrame = get('VideoFrame');
+  const EncodedAudioChunk = get('EncodedAudioChunk');
+  const Mp4Muxer = get('Mp4Muxer');
+  const urls = get('URL');
+  const document = get('document');
+  const canvas = new (get('OffscreenCanvas'))(outputWidth, outputHeight);
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) throw new Error('无法创建多视频合成画布');
+  const sources = [];
+  let encoder;
+  let background;
+  try {
+    for (const layer of videoLayers) {
+      assertMp4Blob(layer.videoBlob);
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      const url = urls.createObjectURL(layer.videoBlob);
+      const entry = { layer, video, url };
+      sources.push(entry);
+      await waitForMediaEvent(video, 'loadeddata', () => { video.src = url; video.load(); }, timeoutMs);
+      if (layer.startSeconds + layer.durationSeconds > video.duration + 0.05) throw new Error('所选片段超出源视频时长');
+      entry.rect = normalizeMediaRect(layer.mediaRect, cardCanvas, outputWidth, outputHeight, options.rectSpace || 'card');
+      entry.crop = sourceRect(video.videoWidth, video.videoHeight, layer.crop || null,
+        layer.focusX ?? 50, layer.focusY ?? 50, entry.rect.width, entry.rect.height);
+    }
+    // 多画面只保留首个启用的声音，避免不同视频的对白重叠。
+    const sound = videoLayers.find((layer) => layer.keepSound);
+    let audio;
+    if (sound) {
+      audio = await demuxSelectedWindow(sound.videoBlob, sound.startSeconds,
+        sound.startSeconds + sound.durationSeconds, runtime, dependencies, timeoutMs);
+      if (audio.audioTrack && audio.audioSamples.length
+        && (!audio.audioDescription || !/mp4a/i.test(audio.audioTrack.codec || '') || typeof EncodedAudioChunk !== 'function')) {
+        throw new Error('当前音轨不支持保留声音，请关闭声音后重试或使用 AAC 音轨');
+      }
+    }
+    const hasAudio = Boolean(audio?.audioTrack && audio.audioSamples.length);
+    const muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: 'avc', width: outputWidth, height: outputHeight, frameRate: fps },
+      ...(hasAudio ? { audio: { codec: 'aac', numberOfChannels: audio.audioTrack.audio?.channel_count || 2,
+        sampleRate: audio.audioTrack.audio?.sample_rate || 44_100 } } : {}),
+      fastStart: false,
+    });
+    const codec = await pickCodec(VideoEncoder, outputWidth, outputHeight, fps, bitrate);
+    let encoderFailure;
+    encoder = new VideoEncoder({ output: (chunk, metadata) => muxer.addVideoChunk(chunk, metadata),
+      error: (error) => { encoderFailure = error; } });
+    encoder.configure({ codec, width: outputWidth, height: outputHeight, framerate: fps, bitrate, latencyMode: 'quality' });
+    background = await get('createImageBitmap')(cardCanvas);
+    const frameCount = Math.round(durationSeconds * fps);
+    const coverIndex = Math.min(frameCount - 1, Math.round((options.coverOffsetSeconds ?? 0.2) * fps));
+    let coverBlob;
+    for (let index = 0; index < frameCount; index += 1) {
+      await Promise.all(sources.map(async ({ layer, video }) => {
+        // 较短素材播放结束后停留最后一帧，整页时长由最长片段决定。
+        const time = Math.max(0, Number(layer.startSeconds) || 0)
+          + Math.min(index / fps, Math.max(0, layer.durationSeconds - 1 / fps));
+        if (Math.abs(video.currentTime - time) > 0.00001) {
+          await waitForMediaEvent(video, 'seeked', () => { video.currentTime = time; }, timeoutMs);
+        }
+      }));
+      context.drawImage(background, 0, 0, outputWidth, outputHeight);
+      for (const { video, rect, crop } of sources) {
+        context.save();
+        context.beginPath();
+        roundedRectPath(context, rect.x, rect.y, rect.width, rect.height, clipRadius);
+        context.clip();
+        context.drawImage(video, crop.x, crop.y, crop.width, crop.height, rect.x, rect.y, rect.width, rect.height);
+        context.restore();
+      }
+      if (index === coverIndex) coverBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
+      const frame = new VideoFrame(canvas, { timestamp: Math.round(index * 1_000_000 / fps), duration: Math.round(1_000_000 / fps) });
+      try { encoder.encode(frame, { keyFrame: index % fps === 0 }); } finally { frame.close(); }
+      // 每半秒释放编码队列，避免多画面合成积压大量未编码帧。
+      if (index % Math.max(1, Math.floor(fps / 2)) === 0) {
+        await encoder.flush();
+        if (encoderFailure) throw encoderFailure;
+        onProgress?.({ stage: 'compose', progress: 10 + Math.round(index / frameCount * 70), detail: `正在合成 ${sources.length} 个视频…` });
+      }
+    }
+    await encoder.flush();
+    if (encoderFailure) throw encoderFailure;
+    if (hasAudio) {
+      const selected = audio.audioSamples.filter((sample) => {
+        const time = sample.cts / sample.timescale;
+        return time >= sound.startSeconds && time < sound.startSeconds + sound.durationSeconds;
+      });
+      const base = selected[0] ? selected[0].cts / selected[0].timescale : 0;
+      selected.forEach((sample, index) => muxer.addAudioChunk(new EncodedAudioChunk({ type: 'key',
+        timestamp: Math.round((sample.cts / sample.timescale - base) * 1_000_000),
+        duration: Math.round(sample.duration / sample.timescale * 1_000_000), data: sample.data }),
+      index === 0 ? { decoderConfig: { description: audio.audioDescription } } : undefined));
+    }
+    muxer.finalize();
+    return { movieBytes: new Uint8Array(muxer.target.buffer), coverJpegBytes: new Uint8Array(await coverBlob.arrayBuffer()),
+      frameCount, codec, audioCopied: hasAudio };
+  } finally {
+    try { encoder?.close(); } catch { /* already closed */ }
+    background?.close?.();
+    for (const { video, url } of sources) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      urls.revokeObjectURL(url);
+    }
+  }
+}
+
 async function composeCardVideo(options, dependencies = {}) {
+  if (Array.isArray(options?.videoLayers) && options.videoLayers.length > 1) {
+    return composeMultiCardVideo(options, dependencies);
+  }
   const runtime = dependencies.runtime || globalThis;
   assertCapability(runtime, dependencies);
   const {
