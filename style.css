@@ -1190,6 +1190,71 @@ body {
   text-align: right;
 }
 
+/* ===== 发布账号切换 ===== */
+.account-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.account-bar-label { font-size: 13px; font-weight: 700; color: var(--cy-800); }
+.account-bar small { color: var(--cy-500); font-size: 12px; }
+.account-list { display: contents; }
+.account-chip,
+.account-action {
+  min-height: 36px;
+  border: 1px solid var(--cy-300);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--cy-800);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.account-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 200px; padding: 3px 12px 3px 4px; }
+.account-chip[aria-pressed="true"] { border-color: var(--cy-950); box-shadow: inset 0 0 0 1px var(--cy-950); font-weight: 700; }
+.account-chip:hover,
+.account-action:hover { background: var(--cy-100); }
+.account-chip-avatar {
+  width: 28px; height: 28px; flex: 0 0 auto;
+  display: grid; place-items: center; overflow: hidden;
+  border-radius: 50%; background: var(--cy-200); font-size: 12px;
+}
+.account-chip-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.account-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-action { padding: 3px 12px; border-style: dashed; background: transparent; }
+.account-action[hidden],
+.account-dialog [hidden] { display: none; }
+.account-chip:focus-visible,
+.account-action:focus-visible,
+.account-dialog button:focus-visible { outline: 2px solid #4A90D9; outline-offset: 2px; }
+
+.account-dialog {
+  width: min(400px, calc(100vw - 32px));
+  margin: auto;
+  padding: 22px;
+  border: 1px solid var(--cy-300);
+  border-radius: 18px;
+  background: var(--cy-50);
+  color: var(--cy-950);
+}
+.account-dialog::backdrop { background: rgba(28, 29, 26, .45); }
+.account-dialog form { display: grid; gap: 16px; }
+.account-dialog h3 { font-size: 18px; }
+.account-dialog .avatar-upload input { min-width: 0; }
+.account-dialog .form-group input[type="text"] { font-size: 16px; }
+.account-dialog-error { color: #9a3d3d; font-size: 13px; }
+.account-dialog-error:empty { display: none; }
+.account-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.account-dialog-actions button {
+  min-height: 40px; padding: 6px 14px;
+  border: 1px solid var(--cy-300); border-radius: 10px;
+  background: #fff; color: var(--cy-800); font: inherit; font-size: 14px; cursor: pointer;
+}
+.account-dialog-actions .account-save { border-color: var(--cy-950); background: var(--cy-950); color: #fff; }
+.account-dialog-actions .account-save:disabled { opacity: .5; cursor: default; }
+.account-dialog-actions .account-delete { margin-right: auto; color: #9a3d3d; }
+@media (max-width: 768px) {
+  .account-chip,
+  .account-action,
+  .account-dialog-actions button { min-height: 44px; }
+}
+
 .work-meta-panel {
   overflow: clip;
   border: 1px solid var(--cy-300);

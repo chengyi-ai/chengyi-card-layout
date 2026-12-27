@@ -75,9 +75,15 @@ class EditorManager {
     const file = input.files[0];
     if (!file) return;
     const dataURL = await compressImageFile(file, 256, 0.85);
-    this.avatarDataURL = dataURL;
-    document.getElementById('avatarImg').src = dataURL;
+    this.setAvatar(dataURL);
     this.app.updatePreview();
+  }
+
+  setAvatar(dataURL) {
+    this.avatarDataURL = dataURL;
+    const img = document.getElementById('avatarImg');
+    if (dataURL) img.src = dataURL;
+    else img.removeAttribute('src');
   }
 
   // — 粘贴：清洗格式，只保留纯文本+换行+图片 —

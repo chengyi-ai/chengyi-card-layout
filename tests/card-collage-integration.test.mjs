@@ -41,8 +41,8 @@ function extractBlock(source, signature, label) {
 test('自由拼贴入口和缓存版本完整接入', () => {
   assert.match(html, /onclick="createImageCollage\(\)"/);
   assert.match(html, /id="collageInput"[^>]*multiple/);
-  assert.match(html, /collage-layout\.js\?v=20261226-clear-drafts-v2/);
-  assert.match(html, /app\.js\?v=20261226-clear-drafts-v2/);
+  assert.match(html, /collage-layout\.js\?v=20261227-accounts-v1/);
+  assert.match(html, /app\.js\?v=20261227-accounts-v1/);
 });
 
 test('选中自由拼贴图片后，剪贴板图片直接加入当前拼贴', () => {
