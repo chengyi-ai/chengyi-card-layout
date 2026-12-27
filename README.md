@@ -4,7 +4,7 @@
 
 **无需登录 · 草稿保存在本机 · 支持图片、视频与 Live Photo · MIT 开源**
 
-[**在线体验 →**](https://chengyi-card-layout.chengyi-ai.chatgpt.site/) · [Vercel 地址](https://chengyi-card-layout.vercel.app/) · [使用步骤](#怎么用) · [本地运行](#本地运行) · [MIT 许可证](LICENSE)
+[**在线体验 →**](https://chengyi-card-layout.vercel.app/) · [备用地址](https://chengyi-card-layout.chengyi-ai.chatgpt.site/) · [使用步骤](#怎么用) · [本地运行](#本地运行) · [MIT 许可证](LICENSE)
 
 ## 主要功能
 
@@ -32,7 +32,7 @@
 
 ## 怎么用
 
-1. **打开 [在线工具](https://chengyi-card-layout.chengyi-ai.chatgpt.site/)**，直接在左侧编辑区输入或粘贴内容，无需注册。
+1. **打开 [在线工具](https://chengyi-card-layout.vercel.app/)**，直接在左侧编辑区输入或粘贴内容，无需注册。
 2. **加入素材**：点击顶部“图片”“自由拼贴”或“视频 / 实况”；也可以把图片、MP4 或 MOV 拖进编辑区。
 3. **调整排版**：选中文字后点击“加粗”或“标记”；选中图片后调整属性。内容自动分页，想指定下一页起点时点击“分页”。
 4. **补充作品信息**：展开“作品信息与默认样式”，设置作者名称、头像、发布日期和普通图片默认样式。有多个发布账号时，点“＋ 添加账号”保存头像和名称，之后直接点账号切换。
