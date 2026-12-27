@@ -9,6 +9,7 @@ export const APP_SCRIPTS = [
   "card-pagination.js",
   "card-renderer.js",
   "card-exporter.js",
+  "card-accounts.js",
   "app.js",
 ];
 

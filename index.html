@@ -6,7 +6,7 @@
 <title>ChengYi · 图文排版工具</title>
 
 <!-- PWA -->
-<link rel="manifest" href="manifest.json?v=20261226-clear-drafts-v2">
+<link rel="manifest" href="manifest.json?v=20261227-accounts-v1">
 <meta name="theme-color" content="#111111">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -30,9 +30,9 @@ if ('caches' in window) {
   });
 }
 </script>
-<link rel="stylesheet" href="style.css?v=20261226-clear-drafts-v2">
-<link rel="stylesheet" href="backup.css?v=20261226-clear-drafts-v2">
-<link rel="stylesheet" href="readability.css?v=20261226-clear-drafts-v2">
+<link rel="stylesheet" href="style.css?v=20261227-accounts-v1">
+<link rel="stylesheet" href="backup.css?v=20261227-accounts-v1">
+<link rel="stylesheet" href="readability.css?v=20261227-accounts-v1">
 <script src="vendor/html2canvas.min.js?v=20260816-local-vendor-v1"></script>
 <script src="vendor/jszip.min.js?v=20260816-local-vendor-v1"></script>
 </head>
@@ -193,6 +193,13 @@ if ('caches' in window) {
         <div class="draft-backup-row"><button type="button" onclick="exportDraftBackup()">↓ 导出备份</button><button type="button" onclick="document.getElementById('draftBackupInput').click()">↑ 导入备份</button><small id="draftBackupStatus">建议定期备份</small></div>
         <input type="file" id="draftBackupInput" accept=".json,.zip,application/json,application/zip" hidden onchange="importDraftBackup(this)">
         <p class="local-draft-notice">草稿只保存在这台设备的浏览器里，请定期导出备份；换设备时用导入恢复。</p>
+        <div class="account-bar" role="group" aria-label="发布账号">
+          <span class="account-bar-label">发布账号</span>
+          <div class="account-list" id="accountList"></div>
+          <button type="button" class="account-action" onclick="addCardAccount()">＋ 添加账号</button>
+          <button type="button" class="account-action" id="accountEditBtn" onclick="editCardAccount()" hidden>编辑</button>
+          <small id="accountHint">保存多个头像和名称，点一下即可切换</small>
+        </div>
         <details class="work-meta-panel">
           <summary><span>作品信息与默认样式</span><small>作者、日期、卡片版式、图片样式</small></summary>
           <div class="work-meta-content">
@@ -259,6 +266,29 @@ if ('caches' in window) {
   <span class="mobile-preview-count" id="mobilePreviewCount">1</span>
 </button>
 
+<dialog class="account-dialog" id="accountDialog" aria-labelledby="accountDialogTitle">
+  <form method="dialog" onsubmit="event.preventDefault(); saveCardAccount()">
+    <h3 id="accountDialogTitle">添加账号</h3>
+    <div class="form-group">
+      <label for="accountDialogFile">头像</label>
+      <div class="avatar-upload">
+        <div class="avatar-preview"><img id="accountDialogImg" alt=""></div>
+        <input type="file" accept="image/*" id="accountDialogFile" onchange="handleAccountAvatar(this)">
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="accountDialogName">名称</label>
+      <input type="text" id="accountDialogName" maxlength="80" autocomplete="off">
+    </div>
+    <p class="account-dialog-error" id="accountDialogError" role="alert"></p>
+    <div class="account-dialog-actions">
+      <button type="button" class="account-delete" id="accountDeleteBtn" onclick="deleteCardAccount()" hidden>删除账号</button>
+      <button type="button" onclick="document.getElementById('accountDialog').close()">取消</button>
+      <button type="submit" class="account-save" id="accountSaveBtn">保存并使用</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="measureContainer" style="position:absolute;left:-9999px;top:0;"></div>
 <div id="exportContainer" style="position:absolute;left:-9999px;top:0;"></div>
 <input type="file" id="imageInput" accept="image/*" style="display:none" onchange="handleImageFile(this)">
@@ -267,18 +297,19 @@ if ('caches' in window) {
 
 <script src="vendor/mp4box.all.min.js"></script>
 <script src="vendor/mp4-muxer.js"></script>
-<script src="draft-storage.js?v=20261226-clear-drafts-v2"></script>
-<script type="module" src="video-timeline.js?v=20261226-clear-drafts-v2"></script>
-<script src="editor-highlight.js?v=20261226-clear-drafts-v2"></script>
-<script src="collage-layout.js?v=20261226-clear-drafts-v2"></script>
-<script src="card-core.js?v=20261226-clear-drafts-v2"></script>
-<script src="card-editor.js?v=20261226-clear-drafts-v2"></script>
-<script src="card-editor-collage.js?v=20261226-clear-drafts-v2"></script>
-<script src="card-editor-video.js?v=20261226-clear-drafts-v2"></script>
-<script src="card-pagination.js?v=20261226-clear-drafts-v2"></script>
-<script src="card-renderer.js?v=20261226-clear-drafts-v2"></script>
-<script src="card-exporter.js?v=20261226-clear-drafts-v2"></script>
-<script src="app.js?v=20261226-clear-drafts-v2"></script>
-<script src="backup.js?v=20261226-clear-drafts-v2"></script>
+<script src="draft-storage.js?v=20261227-accounts-v1"></script>
+<script type="module" src="video-timeline.js?v=20261227-accounts-v1"></script>
+<script src="editor-highlight.js?v=20261227-accounts-v1"></script>
+<script src="collage-layout.js?v=20261227-accounts-v1"></script>
+<script src="card-core.js?v=20261227-accounts-v1"></script>
+<script src="card-editor.js?v=20261227-accounts-v1"></script>
+<script src="card-editor-collage.js?v=20261227-accounts-v1"></script>
+<script src="card-editor-video.js?v=20261227-accounts-v1"></script>
+<script src="card-pagination.js?v=20261227-accounts-v1"></script>
+<script src="card-renderer.js?v=20261227-accounts-v1"></script>
+<script src="card-exporter.js?v=20261227-accounts-v1"></script>
+<script src="card-accounts.js?v=20261227-accounts-v1"></script>
+<script src="app.js?v=20261227-accounts-v1"></script>
+<script src="backup.js?v=20261227-accounts-v1"></script>
 </body>
 </html>

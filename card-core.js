@@ -16,7 +16,7 @@ const CARD_VIDEO_MIME_TYPES = new Set(['video/mp4', 'video/quicktime']);
 const CARD_VIDEO_EXTENSIONS = /\.(?:mp4|mov)$/i;
 const CARD_VIDEO_MODES = new Set(['video', 'live-photo']);
 const CARD_VIDEO_DURATIONS = new Set([3, 5]);
-const CARD_VIDEO_TIMELINE_URL = './video-timeline.js?v=20261226-clear-drafts-v2';
+const CARD_VIDEO_TIMELINE_URL = './video-timeline.js?v=20261227-accounts-v1';
 
 let cardMediaStorePromise = null;
 let livePhotoEnginePromise = null;
@@ -41,7 +41,7 @@ async function getCardMediaStore() {
 async function getLivePhotoEngine() {
   if (window.ChengYiLivePhotoEngine) return window.ChengYiLivePhotoEngine;
   if (!livePhotoEnginePromise) {
-    livePhotoEnginePromise = import('./live-photo-engine.js?v=20261226-clear-drafts-v2').then((module) => {
+    livePhotoEnginePromise = import('./live-photo-engine.js?v=20261227-accounts-v1').then((module) => {
       const engine = module.default || module.ChengYiLivePhotoEngine || window.ChengYiLivePhotoEngine;
       if (!engine || typeof engine.composeCardVideo !== 'function' || typeof engine.createLivePhotoPackage !== 'function') {
         throw new Error('Live Photo 引擎 API 不完整');

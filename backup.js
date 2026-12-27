@@ -199,6 +199,7 @@ async function exportDraftBackup() {
       : drafts;
     const exportedAt = new Date().toISOString();
     const accountId = draftAccountId();
+    const accounts = window.getCardAccounts?.() || [];
     const media = await collectDraftMedia(normalizedDrafts.drafts || [], accountId);
     if (media.length) {
       if (typeof window.JSZip !== 'function') throw new Error('媒体备份组件尚未加载，请刷新页面后重试');
@@ -218,6 +219,7 @@ async function exportDraftBackup() {
         version: DRAFT_BACKUP_MEDIA_VERSION,
         exportedAt,
         drafts: draftsV3,
+        accounts,
         media: manifestMedia,
       };
       zip.file('manifest.json', JSON.stringify(payload, null, 2));
@@ -226,7 +228,7 @@ async function exportDraftBackup() {
       const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
       downloadDraftBackup(blob, `chengyi-card-drafts-${exportedAt.slice(0, 10)}.zip`);
     } else {
-      const payload = { app: DRAFT_BACKUP_APP, version: 2, exportedAt, drafts: normalizedDrafts };
+      const payload = { app: DRAFT_BACKUP_APP, version: 2, exportedAt, drafts: normalizedDrafts, accounts };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
       downloadDraftBackup(blob, `chengyi-card-drafts-${exportedAt.slice(0, 10)}.json`);
     }
@@ -398,6 +400,11 @@ async function importDraftBackup(input) {
     try {
       localStorage.setItem(draftAccountKey(DRAFT_BACKUP_TIME_KEY), new Date().toISOString());
     } catch {}
+    // 草稿已经恢复成功，账号合并失败只提示，不回滚草稿。
+    if (Array.isArray(payload.accounts) && payload.accounts.length && window.mergeCardAccounts) {
+      try { window.mergeCardAccounts(payload.accounts); }
+      catch (error) { alert('草稿已恢复，但发布账号恢复失败：' + error.message); }
+    }
     const reloaded = window.reloadCardDrafts ? await window.reloadCardDrafts() : false;
     if (!reloaded) {
       const next = new URL(location.href);

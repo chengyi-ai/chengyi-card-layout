@@ -2,6 +2,7 @@
 class ArticleCardApp {
   constructor() {
     this.editorManager = new EditorManager(this);
+    this.accountManager = new CardAccountManager(this);
     this.parser = new ContentParser(this.editorManager);
     this.pagination = new PaginationEngine(document.getElementById('measureContainer'));
     this.previewArea = document.getElementById('previewArea');
@@ -92,10 +93,7 @@ class ArticleCardApp {
     this.editorManager._hydrateCollages();
     document.getElementById('authorName').value = normalized.authorName || '程意';
     document.getElementById('pubDate').value = normalized.pubDate;
-    this.editorManager.avatarDataURL = normalized.avatar;
-    const avatarImg = document.getElementById('avatarImg');
-    if (normalized.avatar) avatarImg.src = normalized.avatar;
-    else avatarImg.removeAttribute('src');
+    this.editorManager.setAvatar(normalized.avatar);
     document.getElementById('exportFilename').value = normalized.filename || 'article-card';
     this.editorManager.setDefaultImageFrameFromDraft(normalized.defaultImageFrame);
   }
@@ -540,6 +538,7 @@ class ArticleCardApp {
 
   updatePreview() {
     if (!this.initialized) return;
+    this.accountManager.syncActive();
     const elements = this.parser.parse();
     const pages = this.pagination.paginate(elements, () => this.buildAuthorHTML());
     Renderer.renderPreview(pages, this.previewArea, () => this.buildAuthorHTML());

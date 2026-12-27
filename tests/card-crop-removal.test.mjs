@@ -54,5 +54,5 @@ test('删除裁剪后保留图片宽度、样式选择和删除图片能力', ()
   assert.match(app, /setImageFrame\(frame\)/);
   assert.match(app, /_removeImageUndoable\(img\)/);
   assert.match(app, /CARD_DRAFT_SCHEMA_VERSION = 9/);
-  assert.match(html, /20261226-clear-drafts-v2/g);
+  assert.match(html, /20261227-accounts-v1/g);
 });

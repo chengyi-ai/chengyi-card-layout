@@ -24,6 +24,7 @@ const assetFiles = [
   "card-pagination.js",
   "card-renderer.js",
   "card-exporter.js",
+  "card-accounts.js",
   "backup.css",
   "backup.js",
   "collage-layout.js",
